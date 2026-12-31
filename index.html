@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سجلّي واتس</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b6b50"><meta name="robots" content="noindex">
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17231f;--mute:#5b6a64;--line:#d8dfdb;--main:#0b6b50;--on:#fff;--soft:#e0efe9;--warn:#8a4b00;--warnbg:#fdf0dc;--bad:#a92c2c}
+@media(prefers-color-scheme:dark){:root{--bg:#101715;--card:#19231f;--ink:#e8efec;--mute:#9fb0a9;--line:#2f3d37;--main:#5fcfa8;--on:#08231a;--soft:#1f3a30;--warn:#f3c07a;--warnbg:#3a2b13;--bad:#ff9d9d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",Tahoma,"Geeza Pro","Noto Sans Arabic",sans-serif;padding-bottom:84px}
+header{padding:16px;max-width:860px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:22px;margin:0}h2{font-size:18px;margin:0}
+main{max-width:860px;margin:auto;padding:0 16px}
+nav{position:fixed;bottom:0;inset-inline:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav button{flex:1;max-width:150px;border:0;border-radius:0;background:none;color:var(--mute);min-height:60px;padding:4px;border-top:3px solid transparent}
+nav button[aria-current=page]{color:var(--main);border-top-color:var(--main);font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--card);padding:6px 14px}
+button.p{background:var(--main);color:var(--on);border-color:var(--main);font-weight:600}
+button.d{color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:8px 10px}
+select{height:46px}
+textarea{min-height:110px;resize:vertical}
+input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--main);flex:none}
+label{display:block;margin:12px 0;font-weight:600}label>input,label>select,label>textarea{font-weight:400;margin-top:4px}
+.chk{display:flex;gap:9px;align-items:center;font-weight:400;min-height:44px;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}
+.bar{display:flex;gap:8px;margin:12px 0}.bar input{flex:2;min-width:0}.bar select{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.card .row:last-child{margin-top:10px}
+.mute{color:var(--mute);font-size:14px}.tag{background:var(--soft);border-radius:6px;padding:1px 8px;font-size:14px}
+.tag.w{background:var(--warnbg);color:var(--warn)}
+.note{background:var(--warnbg);color:var(--warn);border-radius:9px;padding:10px 12px;margin:12px 0}
+.msg{white-space:pre-wrap;background:var(--soft);border-radius:9px;padding:10px 12px;margin:8px 0}
+.empty{text-align:center;color:var(--mute);padding:36px 12px}
+bdi{direction:ltr;unicode-bidi:isolate;display:inline-block}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);width:min(520px,calc(100% - 24px));max-height:92vh;overflow:auto;padding:18px}
+dialog::backdrop{background:#0009}
+#toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:9px;z-index:9;max-width:90%}
+</style>
+</head>
+<body>
+<header><h1 id="shop"></h1><button data-a="settings">الإعدادات</button></header>
+<main id="app"></main>
+<nav aria-label="الأقسام" id="nav"></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const KEY='sajilli-wats-v1',QKEY=KEY+'-queue';
+const CATS={device:'أجهزة جديدة ومستعملة',repair:'صيانة وبرمجة',acc:'إكسسوارات وعروض'};
+const PCATS={new:'جديد',used:'مستعمل',acc:'إكسسوار',service:'عرض صيانة'};
+const REPAIR={'':'لا يوجد جهاز بالصيانة',working:'قيد الصيانة',ready:'جاهز للاستلام',done:'تم التسليم'};
+const LOGS={opened:'فُتح واتساب، غير مؤكد',sent:'أُرسلت',replied:'ردّ الزبون',question:'استفسار ينتظر جوابك',closed:'منتهٍ'};
+const TABS={customers:'الزبائن',products:'الكتالوج',send:'إرسال',templates:'القوالب',log:'السجل'};
+const fresh=()=>({settings:{shop:'',code:'963',lastBackup:''},customers:[],products:[],log:[],templates:[
+{id:'t1',name:'الجهاز جاهز',text:'مرحباً [الاسم]، جهازك [النوع] صار جاهزاً للاستلام من [المحل].'},
+{id:'t2',name:'عرض جديد',text:'مرحباً [الاسم]، وصلنا [المنتج] بسعر [السعر]. إذا حابب تشوف الصور ردّ على هالرسالة.\n[المحل]'},
+{id:'t3',name:'متابعة بعد الصيانة',text:'مرحباً [الاسم]، كيف جهازك [النوع] بعد الصيانة؟ إذا في أي ملاحظة خبّرنا.\n[المحل]'},
+{id:'t4',name:'متابعة بعد البيع',text:'مرحباً [الاسم]، إن شاء الله يكون [النوع] عاجبك. إذا احتجت أي مساعدة نحن بالخدمة.\n[المحل]'}]});
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const digits=v=>String(v??'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-0x660).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-0x6f0);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+// الرقم المحلي يأخذ رمز البلد، والرقم الذي يبدأ بـ + أو 00 يبقى دولياً كما هو
+function normPhone(v,code){
+  let s=digits(v).trim(),n=s.replace(/\D/g,'');
+  if(s.startsWith('+')){}
+  else if(n.startsWith('00'))n=n.slice(2);
+  else if(n.startsWith('0'))n=code+n.slice(1);
+  else if(!(n.startsWith(code)&&n.length>=code.length+8))n=code+n;
+  if(n.startsWith(code+'0'))n=code+n.slice(code.length+1);
+  if(n.startsWith('963')&&n.length!==12)return '';
+  return /^[1-9]\d{8,14}$/.test(n)?n:'';
+}
+function validate(d){
+  const b=fresh(),o=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!o(d)||!['customers','products','log','templates'].every(k=>Array.isArray(d[k])&&d[k].every(x=>o(x)&&typeof x.id==='string')))throw Error('bad');
+  const c=d.customers.map(x=>({...x,cats:Array.isArray(x.cats)?x.cats:[]}));
+  return {settings:{...b.settings,...(o(d.settings)?d.settings:{})},customers:c,products:d.products,log:d.log,templates:d.templates};
+}
+let db,broken=false,tab='customers',q='',flt='',picked=new Set(),sel={cat:'',tpl:'',prod:'',text:null},queue=null;
+try{const raw=localStorage.getItem(KEY);db=raw?validate(JSON.parse(raw)):fresh()}catch(e){db=fresh();broken=true}
+// الهاتف قد يغلق الصفحة أثناء فتح واتساب، لذلك تُحفظ قائمة الإرسال
+try{const x=JSON.parse(localStorage.getItem(QKEY));if(!broken&&x&&Array.isArray(x.items)&&x.i<x.items.length){queue=x;tab='send'}}catch(e){}
+function saveQueue(){try{queue?localStorage.setItem(QKEY,JSON.stringify(queue)):localStorage.removeItem(QKEY)}catch(e){}}
+function save(){
+  if(broken){toast('البيانات المخزنة غير مقروءة. استعد نسخة احتياطية من الإعدادات أولاً.');return false}
+  try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){toast('لم يتم الحفظ: مساحة المتصفح ممتلئة أو التخزين ممنوع.');return false}
+}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3500)}
+const find=(k,id)=>db[k].find(x=>x.id===id);
+const opts=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('');
+const named=(a,first)=>({'':first,...Object.fromEntries(a.map(x=>[x.id,x.name]))});
+const empty=t=>`<div class="empty">${t}</div>`;
+function fill(text,c,p){
+  const m={'[الاسم]':c.name,'[النوع]':c.device,'[المنتج]':p?.name,'[السعر]':p?.price,'[المحل]':db.settings.shop};
+  return text.replace(/\[(الاسم|النوع|المنتج|السعر|المحل)\]/g,k=>m[k]||k);
+}
+const missing=t=>[...new Set(t.match(/\[(الاسم|النوع|المنتج|السعر|المحل)\]/g)||[])];
+const match=(x,ks)=>{const s=digits(q).trim().toLowerCase();return !s||ks.some(k=>digits(x[k]).toLowerCase().includes(s)||(k==='phone'&&/^0\d+$/.test(s)&&String(x[k]).includes(s.slice(1))))};
+const inCat=(c,k)=>!k||(k==='ready'?c.repair==='ready':k==='working'?c.repair==='working':c.cats.includes(k));
+const FILT={'':'كل الزبائن',...CATS,working:'أجهزة قيد الصيانة',ready:'أجهزة جاهزة للاستلام'};
+
+function list(){
+  if(tab==='customers'){
+    const a=db.customers.filter(c=>match(c,['name','phone','device','notes'])&&inCat(c,flt)).sort((x,y)=>String(y.visit).localeCompare(String(x.visit)));
+    return a.map(c=>`<div class="card"><div class="row sp"><h2>${esc(c.name)}</h2><bdi class="mute">+${esc(c.phone)}</bdi></div>
+      <div>${esc(c.device)}</div>${c.notes?`<div class="mute">${esc(c.notes)}</div>`:''}
+      <div class="row">${c.repair&&REPAIR[c.repair]?`<span class="tag w">${REPAIR[c.repair]}</span>`:''}${c.cats.map(k=>CATS[k]?`<span class="tag">${CATS[k]}</span>`:'').join('')}${c.stop?'<span class="tag w">لا يريد رسائل جماعية</span>':''}<span class="mute">آخر زيارة: ${esc(c.visit||'غير مسجلة')}</span></div>
+      <div class="row"><button class="p" data-a="one" data-id="${esc(c.id)}">رسالة</button>${c.repair==='working'?`<button data-a="ready" data-id="${esc(c.id)}">صار جاهزاً</button>`:''}${c.repair==='ready'?`<button data-a="deliver" data-id="${esc(c.id)}">تم التسليم</button>`:''}<button data-a="editC" data-id="${esc(c.id)}">تعديل</button></div></div>`).join('')||empty(db.customers.length?'لا يوجد زبون يطابق البحث.':'أضف أول زبون: الاسم والرقم يكفيان للبداية.');
+  }
+  if(tab==='products'){
+    const a=db.products.filter(p=>match(p,['name','notes'])&&(!flt||p.cat===flt));
+    return a.map(p=>`<div class="card"><div class="row sp"><h2>${esc(p.name)}</h2><strong>${esc(p.price)}</strong></div><div class="mute">${esc(p.notes)}</div><div class="row"><span class="tag">${esc(PCATS[p.cat]||'')}</span>${p.out?'<span class="tag w">غير متوفر</span>':''}</div>
+      <div class="row"><button class="p" data-a="offer" data-id="${esc(p.id)}" ${p.out?'disabled':''}>أرسله كعرض</button><button data-a="editP" data-id="${esc(p.id)}">تعديل</button></div></div>`).join('')||empty(db.products.length?'لا يوجد منتج يطابق البحث.':'أضف الأجهزة والإكسسوارات وعروض الصيانة لتستخدمها في الرسائل.');
+  }
+  const a=db.log.filter(l=>match(l,['name','phone','text'])&&(!flt||l.status===flt)).slice().reverse();
+  return a.slice(0,200).map(l=>`<div class="card"><div class="row sp"><h2>${esc(l.name)}</h2><span class="mute">${esc(l.at)}</span></div><div class="msg">${esc(l.text)}</div><label>الحالة<select data-log="${esc(l.id)}">${opts(LOGS,l.status)}</select></label><button data-a="chat" data-id="${esc(l.id)}">افتح المحادثة</button></div>`).join('')+(a.length>200?'<p class="mute">يظهر آخر 200 سجل. استخدم البحث للأقدم.</p>':'')||empty(db.log.length?'لا يوجد سجل يطابق البحث.':'كل رسالة تفتحها من التطبيق تظهر هنا.');
+}
+const audience=()=>db.customers.filter(c=>!c.stop&&inCat(c,sel.cat));
+function sendView(){
+  if(queue)return queueView();
+  const a=audience(),t=sel.text??find('templates',sel.tpl)?.text??'';
+  return `<h2>رسالة جماعية</h2><p class="mute">تُفتح محادثة كل زبون والرسالة مكتوبة، وأنت تضغط إرسال داخل واتساب.</p>
+  <label>القالب<select id="tpl">${opts(named(db.templates,'اختر قالباً'),sel.tpl)}</select></label>
+  <label>المنتج أو العرض<select id="prod">${opts(named(db.products.filter(p=>!p.out),'بدون منتج'),sel.prod)}</select></label>
+  <label>نص الرسالة<textarea id="text">${esc(t)}</textarea></label>
+  <label>لمن؟<select id="cat">${opts(FILT,sel.cat)}</select></label>
+  <div class="row sp"><strong id="cnt"></strong><div class="row"><button data-a="all">تحديد الكل</button><button data-a="none">إلغاء التحديد</button></div></div>
+  <div class="card">${a.map(c=>`<label class="chk"><input type="checkbox" data-pick="${esc(c.id)}" ${picked.has(c.id)?'checked':''}><span>${esc(c.name)} <span class="mute">${esc(c.device)}</span></span></label>`).join('')||empty('لا يوجد زبائن في هذه الفئة.')}</div>
+  <button class="p" id="start" data-a="start">ابدأ الإرسال</button>`;
+}
+function queueView(){
+  const n=queue.items.length,i=queue.i;
+  if(i>=n)return `<div class="card"><h2>انتهت القائمة</h2><p>أكدت إرسال ${queue.sent} من ${n}.</p><button class="p" data-a="endq">رسالة جديدة</button></div>`;
+  const it=queue.items[i];
+  return `<div class="row sp"><h2>الزبون ${i+1} من ${n}</h2><button data-a="endq">إيقاف</button></div><div class="card"><h2>${esc(it.name)}</h2><bdi class="mute">+${esc(it.phone)}</bdi><div class="msg">${esc(it.text)}</div>
+  ${queue.logId?`<p>هل ضغطت إرسال في واتساب؟</p><div class="row"><button class="p" data-a="qsent">نعم، التالي</button><button data-a="qopen">افتحه مرة ثانية</button><button data-a="qno">لم أرسلها، التالي</button></div>`:`<div class="row"><button class="p" data-a="qopen">افتح واتساب</button><button data-a="qskip">تخطَّ</button></div>`}</div>`;
+}
+function render(){
+  saveQueue();
+  $('#shop').textContent=db.settings.shop||'سجلّي واتس';
+  const pend=db.log.filter(l=>l.status==='question').length;
+  $('#nav').innerHTML=Object.entries(TABS).map(([k,t])=>`<button data-tab="${k}" ${k===tab?'aria-current="page"':''}>${t}${k==='log'&&pend?` (${pend})`:''}</button>`).join('');
+  let h='';
+  if(broken)h+='<div class="note">تعذرت قراءة البيانات المخزنة، ولم نكتب فوقها. افتح الإعدادات واستعد نسخة احتياطية.</div>';
+  else if(db.customers.length&&(!db.settings.lastBackup||(Date.now()-Date.parse(db.settings.lastBackup))/864e5>7))h+='<div class="note row sp"><span>لا توجد نسخة احتياطية حديثة. مسح بيانات المتصفح يحذف سجلك.</span><button data-a="backup">احفظ نسخة</button></div>';
+  if(tab==='send')h+=sendView();
+  else if(tab==='templates')h+=`<div class="row sp"><h2>قوالب الرسائل</h2><button class="p" data-a="editT">قالب جديد</button></div>`+(db.templates.map(t=>`<div class="card"><h2>${esc(t.name)}</h2><div class="msg">${esc(t.text)}</div><button data-a="editT" data-id="${esc(t.id)}">تعديل</button></div>`).join('')||empty('لا توجد قوالب.'));
+  else{
+    const f={customers:FILT,products:{'':'كل الأصناف',...PCATS},log:{'':'كل الحالات',...LOGS}}[tab];
+    h+=`<div class="row sp"><h2>${TABS[tab]}</h2>${tab==='customers'?'<button class="p" data-a="editC">زبون جديد</button>':tab==='products'?'<button class="p" data-a="editP">منتج جديد</button>':''}</div><div class="bar"><input id="q" type="search" placeholder="بحث" aria-label="بحث" value="${esc(q)}"><select id="flt" aria-label="تصفية">${opts(f,flt)}</select></div><div id="list">${list()}</div>`;
+  }
+  $('#app').innerHTML=h;count();
+}
+function count(){const e=$('#cnt');if(!e)return;const n=audience().filter(c=>picked.has(c.id)).length;e.textContent='المحددون: '+n;$('#start').disabled=!n||!$('#text').value.trim()}
+const go=t=>{tab=t;q='';flt='';render();scrollTo(0,0)};
+function form(title,body,onsave,ondel){
+  const d=$('#dlg');
+  d.innerHTML=`<form><h2>${title}</h2>${body}<p class="note" id="err" role="alert" hidden></p><div class="row"><button class="p" type="submit">حفظ</button><button type="button" data-a="close">إلغاء</button>${ondel?'<button type="button" class="d" id="del">حذف</button>':''}</div></form>`;
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const old=JSON.stringify(db),er=onsave(new FormData(e.target));if(er){$('#err').textContent=er;$('#err').hidden=false;return}if(!save()){db=JSON.parse(old);return}d.close();render()};
+  if(ondel)$('#del').onclick=()=>{if(confirm('حذف نهائي؟')){const old=JSON.stringify(db);ondel();if(!save())db=JSON.parse(old);d.close();render()}};
+  d.showModal();
+}
+const val=(f,k)=>String(f.get(k)||'').trim();
+const inp=(l,n,v,x='')=>`<label>${l}<input name="${n}" value="${esc(v)}" ${x}></label>`;
+const put=(k,o)=>{const i=db[k].findIndex(x=>x.id===o.id);i<0?db[k].push(o):db[k][i]=o};
+const drop=(k,id)=>()=>{db[k]=db[k].filter(x=>x.id!==id)};
+function editC(id){
+  const c=find('customers',id)||{name:'',phone:'',device:'',notes:'',visit:today(),repair:'',cats:[]};
+  form(id?'تعديل زبون':'زبون جديد',inp('الاسم','name',c.name,'required')+inp('رقم واتساب','phone',c.phone&&'+'+c.phone,'required inputmode="tel" dir="ltr" placeholder="09xxxxxxxx"')+inp('نوع الجهاز','device',c.device)+`<label>ملاحظات الصيانة أو البيع<textarea name="notes">${esc(c.notes)}</textarea></label><label>حالة الصيانة<select name="repair">${opts(REPAIR,c.repair)}</select></label>`+inp('آخر زيارة','visit',c.visit,'type="date"')+'<strong>الفئات</strong>'+Object.entries(CATS).map(([k,t])=>`<label class="chk"><input type="checkbox" name="cats" value="${k}" ${c.cats.includes(k)?'checked':''}>${t}</label>`).join('')+`<label class="chk"><input type="checkbox" name="stop" ${c.stop?'checked':''}>لا يريد رسائل جماعية</label>`,
+  f=>{const phone=normPhone(f.get('phone'),db.settings.code);if(!val(f,'name'))return 'اكتب اسم الزبون.';if(!phone)return 'الرقم غير صحيح. اكتبه مثل 0912345678، أو مع + ورمز البلد لرقم غير سوري.';const dup=db.customers.find(x=>x.phone===phone&&x.id!==id);if(dup)return 'هذا الرقم مسجل باسم '+dup.name+'.';
+    put('customers',{id:id||uid(),name:val(f,'name'),phone,device:val(f,'device'),notes:val(f,'notes'),repair:val(f,'repair'),visit:val(f,'visit'),cats:f.getAll('cats'),stop:!!f.get('stop')})},id&&drop('customers',id));
+}
+function editP(id){
+  const p=find('products',id)||{name:'',price:'',notes:'',cat:'new'};
+  form(id?'تعديل منتج':'منتج جديد',inp('الاسم أو الموديل','name',p.name,'required')+`<label>الصنف<select name="cat">${opts(PCATS,p.cat)}</select></label>`+inp('السعر مع العملة','price',p.price,'placeholder="مثال: 150$"')+`<label>ملاحظات<textarea name="notes">${esc(p.notes)}</textarea></label><label class="chk"><input type="checkbox" name="out" ${p.out?'checked':''}>غير متوفر حالياً</label>`,
+  f=>{if(!val(f,'name'))return 'اكتب اسم المنتج.';put('products',{id:id||uid(),name:val(f,'name'),price:val(f,'price'),notes:val(f,'notes'),cat:val(f,'cat'),out:!!f.get('out')})},id&&drop('products',id));
+}
+function editT(id){
+  const t=find('templates',id)||{name:'',text:''};
+  form(id?'تعديل قالب':'قالب جديد',inp('اسم القالب','name',t.name,'required')+`<label>النص<textarea name="text" required>${esc(t.text)}</textarea></label><p class="mute">تُستبدل تلقائياً: [الاسم] [النوع] [المنتج] [السعر] [المحل]</p>`,
+  f=>{if(!val(f,'name')||!val(f,'text'))return 'اكتب الاسم والنص.';put('templates',{id:id||uid(),name:val(f,'name'),text:val(f,'text')})},id&&drop('templates',id));
+}
+function settings(){
+  form('الإعدادات',inp('اسم المحل كما يظهر في الرسائل','shop',db.settings.shop)+inp('رمز البلد للأرقام المحلية','code',db.settings.code,'inputmode="numeric" dir="ltr"')+`<strong>النسخة الاحتياطية</strong><p class="mute">الملف يحوي أرقام زبائنك، فاحفظه في مكان خاص. آخر نسخة: ${esc((db.settings.lastBackup||'لا يوجد').slice(0,10))}</p><div class="row"><button type="button" data-a="backup" ${broken?'disabled':''}>احفظ نسخة</button><button type="button" data-a="pickfile">استعد نسخة</button><input type="file" id="file" accept=".json,application/json" hidden></div><br>`,
+  f=>{const code=digits(f.get('code')).replace(/\D/g,'');if(!/^[1-9]\d{0,3}$/.test(code))return 'رمز البلد غير صحيح، مثال: 963.';db.settings.shop=val(f,'shop');db.settings.code=code});
+}
+async function backup(){
+  const prev=db.settings.lastBackup;db.settings.lastBackup=new Date().toISOString();if(!save())return;
+  const name='sajilli-wats-'+today()+'.json',body=JSON.stringify(db,null,2);
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare){
+    const file=new File([body],name,{type:'application/json'});
+    if(navigator.canShare({files:[file]}))try{await navigator.share({files:[file]});$('#dlg').open&&$('#dlg').close();render();return toast('تمت مشاركة النسخة. تأكد أنها محفوظة في مكان خاص.')}
+    catch(e){if(e.name==='AbortError'){db.settings.lastBackup=prev;save();render();return toast('لم تُحفظ النسخة.')}}
+  }
+  const u=URL.createObjectURL(new Blob([body],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);
+  $('#dlg').open&&$('#dlg').close();render();toast('تم تجهيز ملف النسخة. تأكد أنه وصل إلى التنزيلات.');
+}
+async function restore(file){
+  let d;try{d=validate(JSON.parse(await file.text()))}catch(e){return toast('الملف ليس نسخة صالحة من التطبيق.')}
+  if(!confirm(`استبدال كل البيانات الحالية بنسخة فيها ${d.customers.length} زبون؟`))return;
+  const old=db,ob=broken;db=d;broken=false;if(!save()){db=old;broken=ob;return}queue=null;picked.clear();$('#dlg').close();render();toast('تمت الاستعادة.');
+}
+const openWA=(phone,text)=>window.open('https://wa.me/'+encodeURIComponent(phone)+(text?'?text='+encodeURIComponent(text):''),'_blank','noopener');
+function log(c,text,status){const l={id:uid(),cid:c.id,name:c.name,phone:c.phone,text,at:today()+' '+new Date().toTimeString().slice(0,5),status};db.log.push(l);save();return l.id}
+function one(id){
+  const c=find('customers',id);let t0=c.repair==='ready'?find('templates','t1')?.id||'':'';
+  form('رسالة إلى '+esc(c.name),`<label>القالب<select id="ot">${opts(named(db.templates,'رسالة مخصصة'),t0)}</select></label><label>المنتج أو العرض<select id="op">${opts(named(db.products.filter(p=>!p.out),'بدون منتج'),'')}</select></label><label>النص<textarea name="text" id="ox"></textarea></label>`,
+  f=>{const t=val(f,'text');if(!t)return 'اكتب الرسالة.';const m=missing(t);if(m.length)return 'أكمل أو احذف: '+m.join(' ');openWA(c.phone,t);log(c,t,'opened')});
+  $('#dlg [type=submit]').textContent='افتح واتساب';
+  const up=()=>{$('#ox').value=fill(find('templates',$('#ot').value)?.text||'',c,find('products',$('#op').value))};
+  $('#ot').onchange=$('#op').onchange=up;up();
+}
+function start(){
+  const p=find('products',sel.prod),raw=$('#text').value.trim();
+  const items=audience().filter(c=>picked.has(c.id)).map(c=>({id:c.id,name:c.name,phone:c.phone,text:fill(raw,c,p)}));
+  const bad=items.filter(i=>missing(i.text).length);
+  if(bad.length)return toast(`ينقص ${missing(bad[0].text).join(' ')} عند ${bad.length} زبون، أولهم ${bad[0].name}.`);
+  queue={items,i:0,sent:0,logId:''};render();
+}
+const next=()=>{queue.i++;queue.logId='';render()};
+const setRepair=(id,r)=>{find('customers',id).repair=r;save();render()};
+const A={settings,backup,editC,editP,editT,one,start,
+ close:()=>$('#dlg').close(),pickfile:()=>$('#file').click(),
+ ready:id=>{setRepair(id,'ready');one(id)},
+ deliver:id=>{find('customers',id).visit=today();setRepair(id,'done')},
+ offer:id=>{queue=null;sel={cat:'',tpl:find('templates','t2')?'t2':'',prod:id,text:null};picked.clear();go('send')},
+ chat:id=>openWA(find('log',id).phone),
+ all:()=>{audience().forEach(c=>picked.add(c.id));render()},none:()=>{picked.clear();render()},
+ qopen:()=>{const it=queue.items[queue.i];openWA(it.phone,it.text);if(!queue.logId)queue.logId=log(it,it.text,'opened');render()},
+ qsent:()=>{const l=find('log',queue.logId);if(l)l.status='sent';save();queue.sent++;next()},
+ qno:()=>{drop('log',queue.logId)();save();next()},qskip:next,
+ endq:()=>{queue=null;picked.clear();render()}};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tab)go(b.dataset.tab);else if(b.dataset.a)A[b.dataset.a](b.dataset.id)});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){q=t.value;$('#list').innerHTML=list()}if(t.id==='text'){sel.text=t.value;count()}});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='flt'){flt=t.value;$('#list').innerHTML=list()}
+  else if(t.id==='tpl'){sel.tpl=t.value;sel.text=null;render()}
+  else if(t.id==='prod')sel.prod=t.value;
+  else if(t.id==='cat'){sel.cat=t.value;picked.clear();render()}
+  else if(t.dataset.pick){t.checked?picked.add(t.dataset.pick):picked.delete(t.dataset.pick);count()}
+  else if(t.dataset.log){find('log',t.dataset.log).status=t.value;save();render()}
+  else if(t.id==='file'&&t.files[0]){restore(t.files[0]);t.value=''}});
+addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)try{db=validate(JSON.parse(e.newValue));if(!$('#dlg').open)render()}catch(_){}});
+render();
+if(location.protocol==='https:'){navigator.serviceWorker?.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{})}
+</script>
+</body>
+</html>
