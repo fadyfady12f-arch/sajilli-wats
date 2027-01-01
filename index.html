@@ -13,10 +13,11 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Segoe UI",Tahoma,"Geeza Pro","Noto Sans Arabic",sans-serif;padding-bottom:84px}
 header{padding:16px;max-width:860px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
-h1{font-size:22px;margin:0}h2{font-size:18px;margin:0}
+h1{font-size:22px;margin:0}h3{font-size:16px;margin:20px 0 0}h2{font-size:18px;margin:0}
 main{max-width:860px;margin:auto;padding:0 16px}
 nav{position:fixed;bottom:0;inset-inline:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
 nav button{flex:1;max-width:150px;border:0;border-radius:0;background:none;color:var(--mute);min-height:60px;padding:4px;border-top:3px solid transparent}
+@media(max-width:480px){nav button{font-size:14px;padding:4px 1px}}
 nav button[aria-current=page]{color:var(--main);border-top-color:var(--main);font-weight:700}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--card);padding:6px 14px}
@@ -59,7 +60,8 @@ const CATS={device:'أجهزة جديدة ومستعملة',repair:'صيانة �
 const PCATS={new:'جديد',used:'مستعمل',acc:'إكسسوار',service:'عرض صيانة'};
 const REPAIR={'':'لا يوجد جهاز بالصيانة',working:'قيد الصيانة',ready:'جاهز للاستلام',done:'تم التسليم'};
 const LOGS={opened:'فُتح واتساب، غير مؤكد',sent:'أُرسلت',replied:'ردّ الزبون',question:'استفسار ينتظر جوابك',closed:'منتهٍ'};
-const TABS={customers:'الزبائن',products:'الكتالوج',send:'إرسال',templates:'القوالب',log:'السجل'};
+const WARR={'':'بدون كفالة','7':'أسبوع','30':'شهر','90':'3 أشهر','180':'6 أشهر','365':'سنة'};
+const TABS={today:'اليوم',customers:'الزبائن',products:'الكتالوج',send:'إرسال',templates:'القوالب',log:'السجل'};
 const fresh=()=>({settings:{shop:'',code:'963',lastBackup:''},customers:[],products:[],log:[],templates:[
 {id:'t1',name:'الجهاز جاهز',text:'مرحباً [الاسم]، جهازك [النوع] صار جاهزاً للاستلام من [المحل].'},
 {id:'t2',name:'عرض جديد',text:'مرحباً [الاسم]، وصلنا [المنتج] بسعر [السعر]. إذا حابب تشوف الصور ردّ على هالرسالة.\n[المحل]'},
@@ -70,6 +72,31 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const digits=v=>String(v??'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-0x660).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-0x6f0);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const since=d=>(Date.parse(today())-Date.parse(d))/864e5;
+const warrEnd=c=>{const b=[c.doneAt,c.buyAt].filter(x=>x&&!isNaN(Date.parse(x))).sort().pop();return b&&WARR[c.warranty]&&c.warranty?{base:b,end:new Date(Date.parse(b)+c.warranty*864e5).toISOString().slice(0,10)}:null};
+const ago=n=>n<=0?'اليوم':n===1?'أمس':n===2?'من يومين':n<=10?`من ${n} أيام`:`من ${n} يوم`;
+// مهام اليوم تُحسب من بطاقات الزبائن والسجل. c.tasks يحفظ ما أنهاه المستخدم
+function tasks(){
+  const out=[],shop=db.settings.shop?'\n'+db.settings.shop:'',seen=new Set();
+  for(const l of db.log.slice().reverse())if(l.status==='question'&&!seen.has(l.phone)){seen.add(l.phone);out.push({key:'q|'+l.id,type:'question',name:l.name,phone:l.phone,log:l.id,why:'سأل وما زال ينتظر جوابك، رسالتك كانت '+l.at})}
+  for(const c of db.customers){
+    const dev=c.device?' '+c.device:'',hi=`مرحباً ${c.name}، `;
+    const add=(type,base,why,text,again)=>{const k=type+':'+base,d=c.tasks?.[k];if(d&&!(again&&since(d)>=again))return;out.push({key:type+'|'+c.id,type,name:c.name,phone:c.phone,cid:c.id,mark:k,why,text:hi+text+shop})};
+    if(c.repair==='ready'){const b=c.readyAt||c.visit;if(since(b)>=3)add('pickup',b,'جهازه'+dev+' جاهز وما استلمه'+(c.readyAt?' '+ago(since(b)):''),`جهازك${dev} جاهز وينتظرك بالمحل. مرّ علينا بأي وقت يناسبك.`,3)}
+    if(c.stop)continue;
+    if(c.repair==='done'){const b=c.doneAt||c.visit,n=since(b);if(n>=7&&n<=30)add('follow',b,'استلم جهازه'+dev+' '+ago(n),`كيف جهازك${dev} بعد الصيانة؟ إذا في أي ملاحظة خبّرنا.`)}
+    const w=warrEnd(c);
+    if(w&&c.repair!=='working'&&c.repair!=='ready'){const left=-since(w.end);if(left>=0&&left<=Math.min(7,Math.floor(c.warranty/3)))add('warranty',w.end,`كفالته${dev&&' على'+dev} تنتهي ${left===0?'اليوم':left===1?'بكرا':'بتاريخ '+w.end}`,`كفالة جهازك${dev} تنتهي بتاريخ ${w.end}. إذا في أي ملاحظة مرّ علينا قبلها لنفحصه.`)}
+    if(since(c.buyAt)>=365)add('upgrade',c.buyAt,'اشترى جهازه'+dev+' بتاريخ '+c.buyAt,`صار لجهازك${dev} أكثر من سنة. إذا حابب تبدّله بأحدث، ردّ علينا ونعطيك الخيارات المتوفرة.`)
+  }
+  return out;
+}
+const TASKS={question:'ينتظرون جوابك',pickup:'أجهزة جاهزة ما استلموها',follow:'اسأل عن الجهاز بعد الصيانة',warranty:'كفالة قربت تخلص',upgrade:'ممكن يبدّل جهازه'};
+function todayView(){
+  const a=tasks();
+  if(!a.length)return '<h2>شغل اليوم</h2>'+empty(db.customers.length?'ما في أحد لازم تراسله اليوم.':'أضف زبائنك، وهنا يظهر لك كل يوم مين لازم تراسل.<br><br><button class="p" data-a="editC">زبون جديد</button>');
+  return `<h2>شغل اليوم: ${a.length}</h2>`+Object.entries(TASKS).map(([k,t])=>{const g=a.filter(x=>x.type===k);return g.length?`<h3>${t} (${g.length})</h3>`+g.map(x=>`<div class="card"><h2>${esc(x.name)}</h2><div>${esc(x.why)}</div><div class="row"><button class="p" data-a="task" data-id="${esc(x.key)}">${k==='question'?'افتح المحادثة':'رسالة'}</button><button data-a="taskDone" data-id="${esc(x.key)}">${k==='question'?'جاوبته':'تم'}</button></div></div>`).join(''):''}).join('');
+}
 // الرقم المحلي يأخذ رمز البلد، والرقم الذي يبدأ بـ + أو 00 يبقى دولياً كما هو
 function normPhone(v,code){
   let s=digits(v).trim(),n=s.replace(/\D/g,'');
@@ -87,7 +114,7 @@ function validate(d){
   const c=d.customers.map(x=>({...x,cats:Array.isArray(x.cats)?x.cats:[]}));
   return {settings:{...b.settings,...(o(d.settings)?d.settings:{})},customers:c,products:d.products,log:d.log,templates:d.templates};
 }
-let db,broken=false,tab='customers',q='',flt='',picked=new Set(),sel={cat:'',tpl:'',prod:'',text:null},queue=null;
+let db,broken=false,tab='today',q='',flt='',picked=new Set(),sel={cat:'',tpl:'',prod:'',text:null},queue=null;
 try{const raw=localStorage.getItem(KEY);db=raw?validate(JSON.parse(raw)):fresh()}catch(e){db=fresh();broken=true}
 // الهاتف قد يغلق الصفحة أثناء فتح واتساب، لذلك تُحفظ قائمة الإرسال
 try{const x=JSON.parse(localStorage.getItem(QKEY));if(!broken&&x&&Array.isArray(x.items)&&x.i<x.items.length){queue=x;tab='send'}}catch(e){}
@@ -139,7 +166,7 @@ function list(){
     const a=db.customers.filter(c=>match(c,['name','phone','device','notes'])&&inCat(c,flt)).sort((x,y)=>String(y.visit).localeCompare(String(x.visit)));
     return a.map(c=>`<div class="card"><div class="row sp"><h2>${esc(c.name)}</h2><bdi class="mute">+${esc(c.phone)}</bdi></div>
       <div>${esc(c.device)}</div>${c.notes?`<div class="mute">${esc(c.notes)}</div>`:''}
-      <div class="row">${c.repair&&REPAIR[c.repair]?`<span class="tag w">${REPAIR[c.repair]}</span>`:''}${c.cats.map(k=>CATS[k]?`<span class="tag">${CATS[k]}</span>`:'').join('')}${c.stop?'<span class="tag w">لا يريد رسائل جماعية</span>':''}<span class="mute">آخر زيارة: ${esc(c.visit||'غير مسجلة')}</span></div>
+      <div class="row">${c.repair&&REPAIR[c.repair]?`<span class="tag w">${REPAIR[c.repair]}</span>`:''}${c.cats.map(k=>CATS[k]?`<span class="tag">${CATS[k]}</span>`:'').join('')}${c.stop?'<span class="tag w">لا يريد رسائل جماعية</span>':''}<span class="mute">آخر زيارة: ${esc(c.visit||'غير مسجلة')}</span>${warrEnd(c)?`<span class="mute">${warrEnd(c).end<today()?'انتهت الكفالة':'الكفالة حتى'}: ${esc(warrEnd(c).end)}</span>`:''}</div>
       <div class="row"><button class="p" data-a="one" data-id="${esc(c.id)}">رسالة</button>${c.repair==='working'?`<button data-a="ready" data-id="${esc(c.id)}">صار جاهزاً</button>`:''}${c.repair==='ready'?`<button data-a="deliver" data-id="${esc(c.id)}">تم التسليم</button>`:''}<button data-a="editC" data-id="${esc(c.id)}">تعديل</button></div></div>`).join('')||empty(db.customers.length?'لا يوجد زبون يطابق البحث.':'أضف أول زبون: الاسم والرقم يكفيان للبداية.');
   }
   if(tab==='products'){
@@ -173,12 +200,13 @@ function queueView(){
 function render(){
   saveQueue();
   $('#shop').textContent=db.settings.shop||'سجلّي واتس';
-  const pend=db.log.filter(l=>l.status==='question').length;
-  $('#nav').innerHTML=Object.entries(TABS).map(([k,t])=>`<button data-tab="${k}" ${k===tab?'aria-current="page"':''}>${t}${k==='log'&&pend?` (${pend})`:''}</button>`).join('');
+  const pend=db.log.filter(l=>l.status==='question').length,due=tasks().length;
+  $('#nav').innerHTML=Object.entries(TABS).map(([k,t])=>`<button data-tab="${k}" ${k===tab?'aria-current="page"':''}>${t}${k==='log'&&pend?` (${pend})`:k==='today'&&due?` (${due})`:''}</button>`).join('');
   let h='';
   if(broken)h+='<div class="note">تعذرت قراءة البيانات المخزنة، ولم نكتب فوقها. افتح الإعدادات واستعد نسخة احتياطية.</div>';
   else if(db.customers.length&&(!db.settings.lastBackup||(Date.now()-Date.parse(db.settings.lastBackup))/864e5>7))h+='<div class="note row sp"><span>لا توجد نسخة احتياطية حديثة. مسح بيانات المتصفح يحذف سجلك.</span><button data-a="backup">احفظ نسخة</button></div>';
-  if(tab==='send')h+=sendView();
+  if(tab==='today')h+=todayView();
+  else if(tab==='send')h+=sendView();
   else if(tab==='templates')h+=`<div class="row sp"><h2>قوالب الرسائل</h2><button class="p" data-a="editT">قالب جديد</button></div>`+(db.templates.map(t=>`<div class="card"><h2>${esc(t.name)}</h2><div class="msg">${esc(t.text)}</div><button data-a="editT" data-id="${esc(t.id)}">تعديل</button></div>`).join('')||empty('لا توجد قوالب.'));
   else{
     const f={customers:FILT,products:{'':'كل الأصناف',...PCATS},log:{'':'كل الحالات',...LOGS}}[tab];
@@ -202,9 +230,9 @@ const put=(k,o)=>{const i=db[k].findIndex(x=>x.id===o.id);i<0?db[k].push(o):db[k
 const drop=(k,id)=>()=>{db[k]=db[k].filter(x=>x.id!==id)};
 function editC(id){
   const c=find('customers',id)||{name:'',phone:'',device:'',notes:'',visit:today(),repair:'',cats:[]};
-  form(id?'تعديل زبون':'زبون جديد',inp('الاسم','name',c.name,'required')+inp('رقم واتساب','phone',c.phone&&'+'+c.phone,'required inputmode="tel" dir="ltr" placeholder="09xxxxxxxx"')+inp('نوع الجهاز','device',c.device)+`<label>ملاحظات الصيانة أو البيع<textarea name="notes">${esc(c.notes)}</textarea></label><label>حالة الصيانة<select name="repair">${opts(REPAIR,c.repair)}</select></label>`+inp('آخر زيارة','visit',c.visit,'type="date"')+'<strong>الفئات</strong>'+Object.entries(CATS).map(([k,t])=>`<label class="chk"><input type="checkbox" name="cats" value="${k}" ${c.cats.includes(k)?'checked':''}>${t}</label>`).join('')+`<label class="chk"><input type="checkbox" name="stop" ${c.stop?'checked':''}>لا يريد رسائل جماعية</label>`,
+  form(id?'تعديل زبون':'زبون جديد',inp('الاسم','name',c.name,'required')+inp('رقم واتساب','phone',c.phone&&'+'+c.phone,'required inputmode="tel" dir="ltr" placeholder="09xxxxxxxx"')+inp('نوع الجهاز','device',c.device)+`<label>ملاحظات الصيانة أو البيع<textarea name="notes">${esc(c.notes)}</textarea></label><label>حالة الصيانة<select name="repair">${opts(REPAIR,c.repair)}</select></label>`+inp('آخر زيارة','visit',c.visit,'type="date"')+inp('تاريخ شراء جهاز من المحل (إذا اشترى)','buyAt',c.buyAt,'type="date"')+`<label>مدة الكفالة من الشراء أو التسليم<select name="warranty">${opts(WARR,c.warranty||'')}</select></label>`+'<strong>الفئات</strong>'+Object.entries(CATS).map(([k,t])=>`<label class="chk"><input type="checkbox" name="cats" value="${k}" ${c.cats.includes(k)?'checked':''}>${t}</label>`).join('')+`<label class="chk"><input type="checkbox" name="stop" ${c.stop?'checked':''}>لا يريد رسائل جماعية</label>`,
   f=>{const phone=normPhone(f.get('phone'),db.settings.code);if(!val(f,'name'))return 'اكتب اسم الزبون.';if(!phone)return 'الرقم غير صحيح. اكتبه مثل 0912345678، أو مع + ورمز البلد لرقم غير سوري.';const dup=db.customers.find(x=>x.phone===phone&&x.id!==id);if(dup)return 'هذا الرقم مسجل باسم '+dup.name+'.';
-    put('customers',{id:id||uid(),name:val(f,'name'),phone,device:val(f,'device'),notes:val(f,'notes'),repair:val(f,'repair'),visit:val(f,'visit'),cats:f.getAll('cats'),stop:!!f.get('stop')})},id&&drop('customers',id));
+    const rep=val(f,'repair'),ch=rep!==c.repair;put('customers',{...c,...(ch&&rep==='ready'?{readyAt:today()}:{}),...(ch&&rep==='done'?{doneAt:today()}:{}),buyAt:val(f,'buyAt'),warranty:val(f,'warranty'),id:id||uid(),name:val(f,'name'),phone,device:val(f,'device'),notes:val(f,'notes'),repair:val(f,'repair'),visit:val(f,'visit'),cats:f.getAll('cats'),stop:!!f.get('stop')})},id&&drop('customers',id));
 }
 function editP(id){
   const p=find('products',id)||{name:'',price:'',notes:'',cat:'new'};
@@ -251,13 +279,13 @@ async function restore(file){
 }
 const openWA=(phone,text)=>window.open('https://wa.me/'+encodeURIComponent(phone)+(text?'?text='+encodeURIComponent(text):''),'_blank','noopener');
 function log(c,text,status){const l={id:uid(),cid:c.id,name:c.name,phone:c.phone,text,at:today()+' '+new Date().toTimeString().slice(0,5),status};db.log.push(l);save();return l.id}
-function one(id){
+function one(id,preset){
   const c=find('customers',id);let t0=c.repair==='ready'?find('templates','t1')?.id||'':'';
   form('رسالة إلى '+esc(c.name),`<label>القالب<select id="ot">${opts(named(db.templates,'رسالة مخصصة'),t0)}</select></label><label>المنتج أو العرض<select id="op">${opts(named(db.products.filter(p=>!p.out),'بدون منتج'),'')}</select></label><label>النص<textarea name="text" id="ox"></textarea></label>`,
   f=>{const t=val(f,'text');if(!t)return 'اكتب الرسالة.';const m=missing(t);if(m.length)return 'أكمل أو احذف: '+m.join(' ');openWA(c.phone,t);log(c,t,'opened')});
   $('#dlg [type=submit]').textContent='افتح واتساب';
   const up=()=>{$('#ox').value=fill(find('templates',$('#ot').value)?.text||'',c,find('products',$('#op').value))};
-  $('#ot').onchange=$('#op').onchange=up;up();
+  $('#ot').onchange=$('#op').onchange=up;up();if(preset){$('#ot').value='';$('#ox').value=preset}
 }
 function start(){
   const p=find('products',sel.prod),raw=$('#text').value.trim();
@@ -267,11 +295,18 @@ function start(){
   queue={items,i:0,sent:0,logId:''};render();
 }
 const next=()=>{queue.i++;queue.logId='';render()};
-const setRepair=(id,r)=>{find('customers',id).repair=r;save();render()};
+const setReady=id=>{Object.assign(find('customers',id),{repair:'ready',readyAt:today()});save();render()};
+function deliver(id){
+  const c=find('customers',id);
+  form('تسليم جهاز '+esc(c.name),`<p>${esc(c.device)}</p><label>مدة الكفالة<select name="warranty">${opts(WARR,'')}</select></label>`,f=>{Object.assign(find('customers',id),{repair:'done',doneAt:today(),visit:today(),warranty:val(f,'warranty')})});
+  $('#dlg [type=submit]').textContent='تم التسليم';
+}
+const taskOf=k=>tasks().find(x=>x.key===k);
 const A={settings,backup,editC,editP,editT,one,start,
  close:()=>$('#dlg').close(),pickfile:()=>$('#file').click(),
- ready:id=>{setRepair(id,'ready');one(id)},
- deliver:id=>{find('customers',id).visit=today();setRepair(id,'done')},
+ ready:id=>{setReady(id);one(id)},deliver,
+ task:k=>{const t=taskOf(k);if(!t)return render();t.log?openWA(t.phone):one(t.cid,t.text)},
+ taskDone:k=>{const t=taskOf(k);if(t){if(t.log)db.log.forEach(l=>{if(l.phone===t.phone&&l.status==='question')l.status='closed'});else{const c=find('customers',t.cid);c.tasks={...c.tasks,[t.mark]:today()}}save()}render()},
  offer:id=>{queue=null;sel={cat:'',tpl:find('templates','t2')?'t2':'',prod:id,text:null};picked.clear();go('send')},
  sharePhoto:async id=>{const f=photoFile(id,find('products',id).name);if(!navigator.canShare({files:[f]}))return toast('هذا المتصفح لا يدعم مشاركة الصور.');try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')toast('تعذرت مشاركة الصورة.')}},
  chat:id=>openWA(find('log',id).phone),
@@ -290,6 +325,7 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.dataset.pick){t.checked?picked.add(t.dataset.pick):picked.delete(t.dataset.pick);count()}
   else if(t.dataset.log){find('log',t.dataset.log).status=t.value;save();render()}
   else if(t.id==='file'&&t.files[0]){restore(t.files[0]);t.value=''}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tab==='today'&&!$('#dlg').open)render()});
 addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)try{db=validate(JSON.parse(e.newValue));if(!$('#dlg').open)render()}catch(_){}});
 render();loadPhotos().catch(()=>{});
 if(location.protocol==='https:'){navigator.serviceWorker?.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{})}
