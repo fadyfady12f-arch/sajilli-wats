@@ -38,6 +38,8 @@ label{display:block;margin:12px 0;font-weight:600}label>input,label>select,label
 .note{background:var(--warnbg);color:var(--warn);border-radius:9px;padding:10px 12px;margin:12px 0}
 .msg{white-space:pre-wrap;background:var(--soft);border-radius:9px;padding:10px 12px;margin:8px 0}
 .empty{text-align:center;color:var(--mute);padding:36px 12px}
+.ph{display:block;width:100%;max-height:240px;object-fit:contain;background:var(--soft);border-radius:9px;margin:8px 0}
+[hidden]{display:none!important}
 bdi{direction:ltr;unicode-bidi:isolate;display:inline-block}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);width:min(520px,calc(100% - 24px));max-height:92vh;overflow:auto;padding:18px}
 dialog::backdrop{background:#0009}
@@ -94,6 +96,30 @@ function save(){
   if(broken){toast('البيانات المخزنة غير مقروءة. استعد نسخة احتياطية من الإعدادات أولاً.');return false}
   try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){toast('لم يتم الحفظ: مساحة المتصفح ممتلئة أو التخزين ممنوع.');return false}
 }
+// الصور في IndexedDB لأن مساحة localStorage صغيرة. المفتاح هو رقم المنتج
+const photos=new Map();let photosOK=false,after=null;
+const idb=new Promise((ok,no)=>{const r=indexedDB.open('sajilli-wats-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function photoTx(fn){const t=(await idb).transaction('p','readwrite');fn(t.objectStore('p'));return new Promise((ok,no)=>{t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)})}
+async function loadPhotos(){
+  const s=(await idb).transaction('p').objectStore('p'),get=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+  const [k,v]=await Promise.all([get(s.getAllKeys()),get(s.getAll())]);k.forEach((x,i)=>photos.set(x,v[i]));photosOK=true;
+  if(tab==='products'&&$('#list'))$('#list').innerHTML=list();
+}
+async function setPhoto(id,url){
+  try{await photoTx(s=>url?s.put(url,id):s.delete(id));url?photos.set(id,url):photos.delete(id)}catch(e){toast('حُفظ المنتج، لكن تعذر حفظ تعديل الصورة.')}
+  if(tab==='products'&&$('#list'))$('#list').innerHTML=list();
+}
+async function shrink(file){
+  const u=URL.createObjectURL(file);
+  try{
+    const im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=u});
+    const k=Math.min(1,1000/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    const out=c.toDataURL('image/jpeg',.75);if(!out.startsWith('data:image/jpeg'))throw Error('encode');return out;
+  }finally{URL.revokeObjectURL(u)}
+}
+function photoFile(id,name){const b=atob(photos.get(id).split(',')[1]);return new File([Uint8Array.from(b,c=>c.charCodeAt(0))],(name.replace(/[\\/:*?"<>|]/g,' ').trim()||'product')+'.jpg',{type:'image/jpeg'})}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3500)}
 const find=(k,id)=>db[k].find(x=>x.id===id);
 const opts=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('');
@@ -118,8 +144,8 @@ function list(){
   }
   if(tab==='products'){
     const a=db.products.filter(p=>match(p,['name','notes'])&&(!flt||p.cat===flt));
-    return a.map(p=>`<div class="card"><div class="row sp"><h2>${esc(p.name)}</h2><strong>${esc(p.price)}</strong></div><div class="mute">${esc(p.notes)}</div><div class="row"><span class="tag">${esc(PCATS[p.cat]||'')}</span>${p.out?'<span class="tag w">غير متوفر</span>':''}</div>
-      <div class="row"><button class="p" data-a="offer" data-id="${esc(p.id)}" ${p.out?'disabled':''}>أرسله كعرض</button><button data-a="editP" data-id="${esc(p.id)}">تعديل</button></div></div>`).join('')||empty(db.products.length?'لا يوجد منتج يطابق البحث.':'أضف الأجهزة والإكسسوارات وعروض الصيانة لتستخدمها في الرسائل.');
+    return a.map(p=>`<div class="card"><div class="row sp"><h2>${esc(p.name)}</h2><strong>${esc(p.price)}</strong></div>${photos.has(p.id)?`<img class="ph" src="${esc(photos.get(p.id))}" alt="${esc(p.name)}">`:''}<div class="mute">${esc(p.notes)}</div><div class="row"><span class="tag">${esc(PCATS[p.cat]||'')}</span>${p.out?'<span class="tag w">غير متوفر</span>':''}</div>
+      <div class="row"><button class="p" data-a="offer" data-id="${esc(p.id)}" ${p.out?'disabled':''}>أرسله كعرض</button>${photos.has(p.id)&&navigator.canShare?`<button data-a="sharePhoto" data-id="${esc(p.id)}">شارك الصورة</button>`:''}<button data-a="editP" data-id="${esc(p.id)}">تعديل</button></div></div>`).join('')||empty(db.products.length?'لا يوجد منتج يطابق البحث.':'أضف الأجهزة والإكسسوارات وعروض الصيانة لتستخدمها في الرسائل.');
   }
   const a=db.log.filter(l=>match(l,['name','phone','text'])&&(!flt||l.status===flt)).slice().reverse();
   return a.slice(0,200).map(l=>`<div class="card"><div class="row sp"><h2>${esc(l.name)}</h2><span class="mute">${esc(l.at)}</span></div><div class="msg">${esc(l.text)}</div><label>الحالة<select data-log="${esc(l.id)}">${opts(LOGS,l.status)}</select></label><button data-a="chat" data-id="${esc(l.id)}">افتح المحادثة</button></div>`).join('')+(a.length>200?'<p class="mute">يظهر آخر 200 سجل. استخدم البحث للأقدم.</p>':'')||empty(db.log.length?'لا يوجد سجل يطابق البحث.':'كل رسالة تفتحها من التطبيق تظهر هنا.');
@@ -163,9 +189,10 @@ function render(){
 function count(){const e=$('#cnt');if(!e)return;const n=audience().filter(c=>picked.has(c.id)).length;e.textContent='المحددون: '+n;$('#start').disabled=!n||!$('#text').value.trim()}
 const go=t=>{tab=t;q='';flt='';render();scrollTo(0,0)};
 function form(title,body,onsave,ondel){
+  after=null;
   const d=$('#dlg');
   d.innerHTML=`<form><h2>${title}</h2>${body}<p class="note" id="err" role="alert" hidden></p><div class="row"><button class="p" type="submit">حفظ</button><button type="button" data-a="close">إلغاء</button>${ondel?'<button type="button" class="d" id="del">حذف</button>':''}</div></form>`;
-  d.querySelector('form').onsubmit=e=>{e.preventDefault();const old=JSON.stringify(db),er=onsave(new FormData(e.target));if(er){$('#err').textContent=er;$('#err').hidden=false;return}if(!save()){db=JSON.parse(old);return}d.close();render()};
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const old=JSON.stringify(db),er=onsave(new FormData(e.target));if(er){$('#err').textContent=er;$('#err').hidden=false;return}if(!save()){db=JSON.parse(old);return}d.close();render();if(after){after();after=null}};
   if(ondel)$('#del').onclick=()=>{if(confirm('حذف نهائي؟')){const old=JSON.stringify(db);ondel();if(!save())db=JSON.parse(old);d.close();render()}};
   d.showModal();
 }
@@ -181,8 +208,19 @@ function editC(id){
 }
 function editP(id){
   const p=find('products',id)||{name:'',price:'',notes:'',cat:'new'};
-  form(id?'تعديل منتج':'منتج جديد',inp('الاسم أو الموديل','name',p.name,'required')+`<label>الصنف<select name="cat">${opts(PCATS,p.cat)}</select></label>`+inp('السعر مع العملة','price',p.price,'placeholder="مثال: 150$"')+`<label>ملاحظات<textarea name="notes">${esc(p.notes)}</textarea></label><label class="chk"><input type="checkbox" name="out" ${p.out?'checked':''}>غير متوفر حالياً</label>`,
-  f=>{if(!val(f,'name'))return 'اكتب اسم المنتج.';put('products',{id:id||uid(),name:val(f,'name'),price:val(f,'price'),notes:val(f,'notes'),cat:val(f,'cat'),out:!!f.get('out')})},id&&drop('products',id));
+  const pid=id||uid();let shot=photos.get(pid)||'',changed=false,busy=false;
+  form(id?'تعديل منتج':'منتج جديد',`<img class="ph" id="shot" alt="صورة المنتج" hidden><div class="row"><button type="button" class="p" id="cam">صوّر المنتج</button><button type="button" id="gal">من الصور</button><button type="button" class="d" id="noshot" hidden>احذف الصورة</button></div><input type="file" id="camf" accept="image/*" capture="environment" hidden><input type="file" id="galf" accept="image/*" hidden><p class="mute" id="shotmsg" role="status" hidden></p>`+inp('الاسم أو الموديل','name',p.name,'required')+`<label>الصنف<select name="cat">${opts(PCATS,p.cat)}</select></label>`+inp('السعر مع العملة','price',p.price,'placeholder="مثال: 150$"')+`<label>ملاحظات<textarea name="notes">${esc(p.notes)}</textarea></label><label class="chk"><input type="checkbox" name="out" ${p.out?'checked':''}>غير متوفر حالياً</label>`,
+  f=>{if(busy)return 'انتظر لحظة حتى تجهز الصورة.';if(!val(f,'name'))return 'اكتب اسم المنتج.';if(changed)after=()=>setPhoto(pid,shot);put('products',{id:pid,name:val(f,'name'),price:val(f,'price'),notes:val(f,'notes'),cat:val(f,'cat'),out:!!f.get('out')})},id&&(()=>{drop('products',id)();setPhoto(id,'')}));
+  const show=()=>{const i=$('#shot');i.hidden=$('#noshot').hidden=!shot;if(shot)i.src=shot;else i.removeAttribute('src');$('#cam').textContent=shot?'صوّر من جديد':'صوّر المنتج'};
+  const msg=t=>{$('#shotmsg').textContent=t;$('#shotmsg').hidden=!t};
+  const take=async e=>{
+    const file=e.target.files[0],box=$('#shot');e.target.value='';if(!file||busy)return;
+    busy=true;msg('جارٍ تجهيز الصورة...');let out='';try{out=await shrink(file)}catch(x){}
+    busy=false;if($('#shot')!==box)return;
+    if(out){shot=out;changed=true;msg('');show()}else msg('تعذر فتح هذه الصورة. جرّب صورة أخرى.');
+  };
+  $('#cam').onclick=()=>$('#camf').click();$('#gal').onclick=()=>$('#galf').click();$('#camf').onchange=$('#galf').onchange=take;
+  $('#noshot').onclick=()=>{shot='';changed=true;show()};show();
 }
 function editT(id){
   const t=find('templates',id)||{name:'',text:''};
@@ -195,7 +233,7 @@ function settings(){
 }
 async function backup(){
   const prev=db.settings.lastBackup;db.settings.lastBackup=new Date().toISOString();if(!save())return;
-  const name='sajilli-wats-'+today()+'.json',body=JSON.stringify(db,null,2);
+  const name='sajilli-wats-'+today()+'.json',body=JSON.stringify({...db,...(photosOK?{photos:Object.fromEntries(photos)}:{})});
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare){
     const file=new File([body],name,{type:'application/json'});
     if(navigator.canShare({files:[file]}))try{await navigator.share({files:[file]});$('#dlg').open&&$('#dlg').close();render();return toast('تمت مشاركة النسخة. تأكد أنها محفوظة في مكان خاص.')}
@@ -205,9 +243,11 @@ async function backup(){
   $('#dlg').open&&$('#dlg').close();render();toast('تم تجهيز ملف النسخة. تأكد أنه وصل إلى التنزيلات.');
 }
 async function restore(file){
-  let d;try{d=validate(JSON.parse(await file.text()))}catch(e){return toast('الملف ليس نسخة صالحة من التطبيق.')}
+  let d,ph=null;try{const raw=JSON.parse(await file.text());d=validate(raw);if(raw.photos&&typeof raw.photos==='object')ph=Object.entries(raw.photos).filter(([k,v])=>typeof v==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v))}catch(e){return toast('الملف ليس نسخة صالحة من التطبيق.')}
   if(!confirm(`استبدال كل البيانات الحالية بنسخة فيها ${d.customers.length} زبون؟`))return;
-  const old=db,ob=broken;db=d;broken=false;if(!save()){db=old;broken=ob;return}queue=null;picked.clear();$('#dlg').close();render();toast('تمت الاستعادة.');
+  const old=db,ob=broken;db=d;broken=false;if(!save()){db=old;broken=ob;return}queue=null;picked.clear();
+  let ok=true;if(ph)try{await photoTx(s=>{s.clear();ph.forEach(([k,v])=>s.put(v,k))});photos.clear();ph.forEach(([k,v])=>photos.set(k,v));photosOK=true}catch(e){ok=false}
+  $('#dlg').close();render();toast(ok?'تمت الاستعادة.':'تمت استعادة البيانات، لكن تعذرت استعادة الصور.');
 }
 const openWA=(phone,text)=>window.open('https://wa.me/'+encodeURIComponent(phone)+(text?'?text='+encodeURIComponent(text):''),'_blank','noopener');
 function log(c,text,status){const l={id:uid(),cid:c.id,name:c.name,phone:c.phone,text,at:today()+' '+new Date().toTimeString().slice(0,5),status};db.log.push(l);save();return l.id}
@@ -233,6 +273,7 @@ const A={settings,backup,editC,editP,editT,one,start,
  ready:id=>{setRepair(id,'ready');one(id)},
  deliver:id=>{find('customers',id).visit=today();setRepair(id,'done')},
  offer:id=>{queue=null;sel={cat:'',tpl:find('templates','t2')?'t2':'',prod:id,text:null};picked.clear();go('send')},
+ sharePhoto:async id=>{const f=photoFile(id,find('products',id).name);if(!navigator.canShare({files:[f]}))return toast('هذا المتصفح لا يدعم مشاركة الصور.');try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')toast('تعذرت مشاركة الصورة.')}},
  chat:id=>openWA(find('log',id).phone),
  all:()=>{audience().forEach(c=>picked.add(c.id));render()},none:()=>{picked.clear();render()},
  qopen:()=>{const it=queue.items[queue.i];openWA(it.phone,it.text);if(!queue.logId)queue.logId=log(it,it.text,'opened');render()},
@@ -250,7 +291,7 @@ document.addEventListener('change',e=>{const t=e.target;
   else if(t.dataset.log){find('log',t.dataset.log).status=t.value;save();render()}
   else if(t.id==='file'&&t.files[0]){restore(t.files[0]);t.value=''}});
 addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)try{db=validate(JSON.parse(e.newValue));if(!$('#dlg').open)render()}catch(_){}});
-render();
+render();loadPhotos().catch(()=>{});
 if(location.protocol==='https:'){navigator.serviceWorker?.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{})}
 </script>
 </body>
