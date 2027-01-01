@@ -55,7 +55,7 @@ dialog::backdrop{background:#0009}
 <div id="toast" role="status" hidden></div>
 <script>
 'use strict';
-const KEY='sajilli-wats-v1',QKEY=KEY+'-queue';
+const KEY='sajilli-wats-v1',QKEY=KEY+'-queue',TKEY=KEY+'-gh',REPO='fadyfady12f-arch/lavan',SHOPURL='https://fadyfady12f-arch.github.io/lavan/';
 const CATS={device:'أجهزة جديدة ومستعملة',repair:'صيانة وبرمجة',acc:'إكسسوارات وعروض'};
 const PCATS={new:'جديد',used:'مستعمل',acc:'إكسسوار',service:'عرض صيانة'};
 const REPAIR={'':'لا يوجد جهاز بالصيانة',working:'قيد الصيانة',ready:'جاهز للاستلام',done:'تم التسليم'};
@@ -147,7 +147,7 @@ async function shrink(file){
   }finally{URL.revokeObjectURL(u)}
 }
 function photoFile(id,name){const b=atob(photos.get(id).split(',')[1]);return new File([Uint8Array.from(b,c=>c.charCodeAt(0))],(name.replace(/[\\/:*?"<>|]/g,' ').trim()||'product')+'.jpg',{type:'image/jpeg'})}
-let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3500)}
+let tt;function toast(m,ms=3500){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,ms)}
 const find=(k,id)=>db[k].find(x=>x.id===id);
 const opts=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('');
 const named=(a,first)=>({'':first,...Object.fromEntries(a.map(x=>[x.id,x.name]))});
@@ -210,7 +210,7 @@ function render(){
   else if(tab==='templates')h+=`<div class="row sp"><h2>قوالب الرسائل</h2><button class="p" data-a="editT">قالب جديد</button></div>`+(db.templates.map(t=>`<div class="card"><h2>${esc(t.name)}</h2><div class="msg">${esc(t.text)}</div><button data-a="editT" data-id="${esc(t.id)}">تعديل</button></div>`).join('')||empty('لا توجد قوالب.'));
   else{
     const f={customers:FILT,products:{'':'كل الأصناف',...PCATS},log:{'':'كل الحالات',...LOGS}}[tab];
-    h+=`<div class="row sp"><h2>${TABS[tab]}</h2>${tab==='customers'?'<button class="p" data-a="editC">زبون جديد</button>':tab==='products'?'<button class="p" data-a="editP">منتج جديد</button>':''}</div><div class="bar"><input id="q" type="search" placeholder="بحث" aria-label="بحث" value="${esc(q)}"><select id="flt" aria-label="تصفية">${opts(f,flt)}</select></div><div id="list">${list()}</div>`;
+    h+=`<div class="row sp"><h2>${TABS[tab]}</h2>${tab==='customers'?'<button class="p" data-a="editC">زبون جديد</button>':tab==='products'?'<div class="row"><button data-a="shopPage">صفحة الزبائن</button><button class="p" data-a="editP">منتج جديد</button></div>':''}</div><div class="bar"><input id="q" type="search" placeholder="بحث" aria-label="بحث" value="${esc(q)}"><select id="flt" aria-label="تصفية">${opts(f,flt)}</select></div><div id="list">${list()}</div>`;
   }
   $('#app').innerHTML=h;count();
 }
@@ -237,8 +237,8 @@ function editC(id){
 function editP(id){
   const p=find('products',id)||{name:'',price:'',notes:'',cat:'new'};
   const pid=id||uid();let shot=photos.get(pid)||'',changed=false,busy=false;
-  form(id?'تعديل منتج':'منتج جديد',`<img class="ph" id="shot" alt="صورة المنتج" hidden><div class="row"><button type="button" class="p" id="cam">صوّر المنتج</button><button type="button" id="gal">من الصور</button><button type="button" class="d" id="noshot" hidden>احذف الصورة</button></div><input type="file" id="camf" accept="image/*" capture="environment" hidden><input type="file" id="galf" accept="image/*" hidden><p class="mute" id="shotmsg" role="status" hidden></p>`+inp('الاسم أو الموديل','name',p.name,'required')+`<label>الصنف<select name="cat">${opts(PCATS,p.cat)}</select></label>`+inp('السعر مع العملة','price',p.price,'placeholder="مثال: 150$"')+`<label>ملاحظات<textarea name="notes">${esc(p.notes)}</textarea></label><label class="chk"><input type="checkbox" name="out" ${p.out?'checked':''}>غير متوفر حالياً</label>`,
-  f=>{if(busy)return 'انتظر لحظة حتى تجهز الصورة.';if(!val(f,'name'))return 'اكتب اسم المنتج.';if(changed)after=()=>setPhoto(pid,shot);put('products',{id:pid,name:val(f,'name'),price:val(f,'price'),notes:val(f,'notes'),cat:val(f,'cat'),out:!!f.get('out')})},id&&(()=>{drop('products',id)();setPhoto(id,'')}));
+  form(id?'تعديل منتج':'منتج جديد',`<img class="ph" id="shot" alt="صورة المنتج" hidden><div class="row"><button type="button" class="p" id="cam">صوّر المنتج</button><button type="button" id="gal">من الصور</button><button type="button" class="d" id="noshot" hidden>احذف الصورة</button></div><input type="file" id="camf" accept="image/*" capture="environment" hidden><input type="file" id="galf" accept="image/*" hidden><p class="mute" id="shotmsg" role="status" hidden></p>`+inp('الاسم أو الموديل','name',p.name,'required')+`<label>الصنف<select name="cat">${opts(PCATS,p.cat)}</select></label>`+inp('السعر مع العملة','price',p.price,'placeholder="مثال: 150$"')+`<label>وصف يراه الزبائن على الصفحة<textarea name="desc">${esc(p.desc)}</textarea></label><label>ملاحظات خاصة بك<textarea name="notes">${esc(p.notes)}</textarea></label><label class="chk"><input type="checkbox" name="pub" ${p.pub?'checked':''}>يظهر في صفحة الزبائن بعد النشر</label><label class="chk"><input type="checkbox" name="out" ${p.out?'checked':''}>غير متوفر حالياً</label>`,
+  f=>{if(busy)return 'انتظر لحظة حتى تجهز الصورة.';if(!val(f,'name'))return 'اكتب اسم المنتج.';if(changed)after=()=>setPhoto(pid,shot);put('products',{...p,desc:val(f,'desc'),pub:!!f.get('pub'),id:pid,name:val(f,'name'),price:val(f,'price'),notes:val(f,'notes'),cat:val(f,'cat'),out:!!f.get('out')})},id&&(()=>{drop('products',id)();setPhoto(id,'')}));
   const show=()=>{const i=$('#shot');i.hidden=$('#noshot').hidden=!shot;if(shot)i.src=shot;else i.removeAttribute('src');$('#cam').textContent=shot?'صوّر من جديد':'صوّر المنتج'};
   const msg=t=>{$('#shotmsg').textContent=t;$('#shotmsg').hidden=!t};
   const take=async e=>{
@@ -301,8 +301,49 @@ function deliver(id){
   form('تسليم جهاز '+esc(c.name),`<p>${esc(c.device)}</p><label>مدة الكفالة<select name="warranty">${opts(WARR,'')}</select></label>`,f=>{Object.assign(find('customers',id),{repair:'done',doneAt:today(),visit:today(),warranty:val(f,'warranty')})});
   $('#dlg [type=submit]').textContent='تم التسليم';
 }
+// صفحة الزبائن: يُنشر فقط الاسم والسعر والصنف والوصف والصورة للمنتجات المختارة
+let publishing=false;
+function shopPage(){
+  const w=db.settings.page||{};let has='';try{has=localStorage.getItem(TKEY)||''}catch(e){}
+  form('صفحة الزبائن',`<p><a href="${SHOPURL}" target="_blank" rel="noopener">افتح الصفحة</a></p>`+inp('رقم واتساب المحل (يظهر للجميع)','phone',w.phone&&'+'+w.phone,'required inputmode="tel" dir="ltr" placeholder="09xxxxxxxx"')+inp('العنوان','addr',w.addr)+inp('أوقات الدوام','hours',w.hours)
+  +`<strong>المنتجات التي تظهر</strong><div class="card">${db.products.map(p=>`<label class="chk"><input type="checkbox" name="pubs" value="${esc(p.id)}" ${p.pub?'checked':''}><span>${esc(p.name)} <span class="mute">${esc(p.price)}</span></span></label>`).join('')||'أضف منتجات أولاً.'}</div>`
+  +`<label>مفتاح النشر<input name="key" type="password" autocomplete="off" dir="ltr" placeholder="${has?'محفوظ على هذا الهاتف':'github_pat_...'}"></label>${has?'':`<p class="mute"><a href="https://github.com/settings/personal-access-tokens/new?name=lavan-shop&contents=write" target="_blank" rel="noopener">اعمل المفتاح من GitHub</a> (مرة واحدة). اختر المستودع lavan فقط.</p>`}`,
+  f=>{const phone=normPhone(f.get('phone'),db.settings.code),key=val(f,'key')||has,ids=f.getAll('pubs');
+    if(!phone)return 'رقم واتساب غير صحيح.';if(!key)return 'ألصق مفتاح النشر أولاً.';if(!/^[\w-]{20,}$/.test(key))return 'مفتاح النشر غير صحيح. انسخه كاملاً من GitHub.';
+    if(!photosOK)return 'الصور لم تُحمّل بعد. انتظر لحظة وجرّب ثانية.';
+    try{localStorage.setItem(TKEY,key)}catch(e){return 'تعذر حفظ المفتاح.'}
+    db.settings.page={phone,addr:val(f,'addr'),hours:val(f,'hours')};db.products.forEach(p=>p.pub=ids.includes(p.id));
+    after=()=>publish(key)});
+  $('#dlg [type=submit]').textContent='انشر الآن';
+}
+async function publish(key,branch='main'){
+  if(publishing)return toast('النشر شغّال، انتظر لحظة.');publishing=true;toast('جارٍ النشر... لا تغلق التطبيق.',120000);
+  const api=async(path,method='GET',body)=>{const r=await fetch('https://api.github.com/repos/'+REPO+'/git/'+path,{method,cache:'no-store',headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json'},body:body&&JSON.stringify(body)});if(!r.ok)throw Object.assign(Error('http'),{status:r.status});return r.json()};
+  try{
+    const head=(await api('ref/heads/'+branch)).object.sha,base=(await api('commits/'+head)).tree.sha;
+    const old=new Set((await api('trees/'+base+'?recursive=1')).tree.filter(x=>/^data\/[a-f0-9]+\.jpg$/.test(x.path)).map(x=>x.path)),used=new Set(),tree=[],products=[];
+    for(const p of db.products.filter(p=>p.pub)){
+      const o={id:p.id,name:p.name,price:p.price,cat:p.cat,desc:p.desc||'',out:!!p.out},url=photos.get(p.id);
+      if(url){
+        const b64=url.split(',')[1],h=await crypto.subtle.digest('SHA-256',Uint8Array.from(atob(b64),c=>c.charCodeAt(0)));
+        o.img='data/'+[...new Uint8Array(h)].slice(0,12).map(x=>x.toString(16).padStart(2,'0')).join('')+'.jpg';
+        if(!old.has(o.img)&&!used.has(o.img))tree.push({path:o.img,mode:'100644',type:'blob',sha:(await api('blobs','POST',{content:b64,encoding:'base64'})).sha});
+        used.add(o.img);
+      }
+      products.unshift(o);
+    }
+    for(const f of old)if(!used.has(f))tree.push({path:f,mode:'100644',type:'blob',sha:null});
+    const w=db.settings.page;tree.push({path:'catalog.json',mode:'100644',type:'blob',content:JSON.stringify({v:1,shop:db.settings.shop,phone:w.phone,addr:w.addr,hours:w.hours,products})});
+    const t=await api('trees','POST',{base_tree:base,tree}),c=await api('commits','POST',{message:'Update catalog',tree:t.sha,parents:[head]});
+    await api('refs/heads/'+branch,'PATCH',{sha:c.sha});
+    toast(`تم نشر ${products.length} منتج. تظهر على الصفحة خلال دقيقة أو دقيقتين.`,8000);return true;
+  }catch(e){
+    if(e.status===401)try{localStorage.removeItem(TKEY)}catch(x){}
+    toast(e.status===401?'مفتاح النشر غلط أو منتهي. اعمل مفتاحاً جديداً.':e.status===403||e.status===404?'المفتاح لا يملك صلاحية الكتابة على المستودع lavan.':e.status===409||e.status===422?'تغيّرت الصفحة أثناء النشر. جرّب مرة ثانية.':'لم يكتمل النشر. تأكد من الإنترنت وجرّب ثانية.',9000);return false;
+  }finally{publishing=false}
+}
 const taskOf=k=>tasks().find(x=>x.key===k);
-const A={settings,backup,editC,editP,editT,one,start,
+const A={shopPage,settings,backup,editC,editP,editT,one,start,
  close:()=>$('#dlg').close(),pickfile:()=>$('#file').click(),
  ready:id=>{setReady(id);one(id)},deliver,
  task:k=>{const t=taskOf(k);if(!t)return render();t.log?openWA(t.phone):one(t.cid,t.text)},
